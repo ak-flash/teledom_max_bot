@@ -99,6 +99,7 @@ npm test
 На сервере выполните:
 
 ```bash
+chmod +x ./deploy.sh
 sudo ./deploy.sh
 ```
 

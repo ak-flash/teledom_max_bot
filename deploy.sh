@@ -8,6 +8,7 @@ SERVICE_NAME="${SERVICE_NAME:-smartyard-bot}"
 SERVICE_USER="${SERVICE_USER:-${SUDO_USER:-$(id -un)}}"
 NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
 UNIT_PATH="/etc/systemd/system/${SERVICE_NAME}.service"
+CA_BUNDLE="${BOT_DIR}/certs/russian-trusted-ca.pem"
 
 if [ "$(id -u)" -eq 0 ]; then
   SUDO=""
@@ -34,7 +35,16 @@ if [ -z "${NODE_BIN}" ]; then
   exit 1
 fi
 
-if { [ ! -f "${UNIT_PATH}" ] && ! $SUDO systemctl cat "${SERVICE_NAME}.service" >/dev/null 2>&1; } || grep -qE '^(WorkingDirectory|ExecStart)="' "${UNIT_PATH}" 2>/dev/null; then
+NEED_UNIT_WRITE=0
+if [ ! -f "${UNIT_PATH}" ] && ! $SUDO systemctl cat "${SERVICE_NAME}.service" >/dev/null 2>&1; then
+  NEED_UNIT_WRITE=1
+elif grep -qE '^(WorkingDirectory|ExecStart)="' "${UNIT_PATH}" 2>/dev/null; then
+  NEED_UNIT_WRITE=1
+elif ! grep -q '^Environment=NODE_EXTRA_CA_CERTS=' "${UNIT_PATH}" 2>/dev/null; then
+  NEED_UNIT_WRITE=1
+fi
+
+if [ "${NEED_UNIT_WRITE}" -eq 1 ]; then
   echo "==> создание systemd-сервиса ${SERVICE_NAME}"
   $SUDO tee "${UNIT_PATH}" >/dev/null <<EOF
 [Unit]
@@ -46,6 +56,7 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=${BOT_DIR}
 ExecStart=${NODE_BIN} dist/index.js
+Environment=NODE_EXTRA_CA_CERTS=${CA_BUNDLE}
 Restart=always
 RestartSec=5
 User=${SERVICE_USER}

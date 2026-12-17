@@ -11,7 +11,13 @@ const russianTrustedCa = [
   "../certs/russian-trusted-root-ca.pem",
   "../certs/russian-trusted-sub-ca.pem",
 ].map((path) => readFileSync(new URL(path, import.meta.url), "utf8"));
-tls.setDefaultCACertificates([...tls.rootCertificates, ...russianTrustedCa]);
+if (typeof tls.setDefaultCACertificates === "function") {
+  tls.setDefaultCACertificates([...tls.rootCertificates, ...russianTrustedCa]);
+} else if (!process.env.NODE_EXTRA_CA_CERTS) {
+  throw new Error(
+    "Node.js не поддерживает tls.setDefaultCACertificates: обновите Node.js до 22.15+ или задайте NODE_EXTRA_CA_CERTS=certs/russian-trusted-ca.pem",
+  );
+}
 
 const config = loadConfig();
 const sessions = new SessionStore(config.dataDir, config.encryptionKey);
@@ -37,4 +43,4 @@ const stop = () => bot.stopPolling();
 process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
 console.log("MAX-бот запущен через long polling");
-await bot.startPolling();
+await bot.start({ mode: "polling" });
