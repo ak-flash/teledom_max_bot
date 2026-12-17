@@ -30,6 +30,19 @@ npm ci
 echo "==> npm run build"
 npm run build
 
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  echo "==> ffmpeg не найден — установка"
+  if command -v apt-get >/dev/null 2>&1; then
+    $SUDO apt-get update
+    $SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y ffmpeg
+  else
+    echo "ffmpeg не найден — установите его вручную или задайте FFMPEG_PATH." >&2
+    exit 1
+  fi
+else
+  echo "==> ffmpeg: $(command -v ffmpeg)"
+fi
+
 if [ -z "${NODE_BIN}" ]; then
   echo "Не найден node в PATH — задайте NODE_BIN=/путь/к/node." >&2
   exit 1

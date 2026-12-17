@@ -72,7 +72,10 @@ async function extractFrame(source: string, ffmpegPath: string): Promise<Buffer>
     ], { encoding: "buffer", timeout: 25_000, maxBuffer: MAX_IMAGE_BYTES, windowsHide: true });
     if (stdout.length === 0) throw new Error("FFmpeg вернул пустой кадр");
     return stdout;
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`ffmpeg не найден (${ffmpegPath}): установите ffmpeg или задайте FFMPEG_PATH`);
+    }
     throw new Error("Не удалось извлечь кадр из видеопотока");
   }
 }
