@@ -2,8 +2,18 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+BOT_DIR="$(pwd -P)"
 
 SERVICE_NAME="${SERVICE_NAME:-smartyard-bot}"
+SERVICE_USER="${SERVICE_USER:-$(id -un)}"
+NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
+UNIT_PATH="/etc/systemd/system/${SERVICE_NAME}.service"
+
+if [ "$(id -u)" -eq 0 ]; then
+  SUDO=""
+else
+  SUDO="sudo"
+fi
 
 if [ ! -f .env ]; then
   echo "Нет файла .env — скопируйте .env.example и заполните его." >&2
@@ -19,6 +29,34 @@ npm ci
 echo "==> npm run build"
 npm run build
 
+if [ -z "${NODE_BIN}" ]; then
+  echo "Не найден node в PATH — задайте NODE_BIN=/путь/к/node." >&2
+  exit 1
+fi
+
+if [ ! -f "${UNIT_PATH}" ] && ! $SUDO systemctl cat "${SERVICE_NAME}.service" >/dev/null 2>&1; then
+  echo "==> создание systemd-сервиса ${SERVICE_NAME}"
+  $SUDO tee "${UNIT_PATH}" >/dev/null <<EOF
+[Unit]
+Description=SmartYard MAX Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory="${BOT_DIR}"
+ExecStart="${NODE_BIN}" dist/index.js
+Restart=always
+RestartSec=5
+User=${SERVICE_USER}
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  $SUDO systemctl daemon-reload
+  $SUDO systemctl enable "${SERVICE_NAME}.service"
+fi
+
 echo "==> перезапуск сервиса ${SERVICE_NAME}"
-sudo systemctl restart "${SERVICE_NAME}"
-sudo systemctl --no-pager --full status "${SERVICE_NAME}" | head -n 15
+$SUDO systemctl restart "${SERVICE_NAME}.service"
+$SUDO systemctl --no-pager --full status "${SERVICE_NAME}.service" | head -n 15

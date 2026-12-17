@@ -96,13 +96,15 @@ npm test
 
 ## Деплой
 
-На сервере с настроенным systemd-сервисом (по умолчанию `smartyard-bot`, переопределяется через `SERVICE_NAME`) выполните:
+На сервере выполните:
 
 ```bash
 ./deploy.sh
 ```
 
-Скрипт делает `git pull --ff-only`, `npm ci`, `npm run build` и перезапускает сервис.
+Скрипт делает `git pull --ff-only`, `npm ci`, `npm run build`, при отсутствии systemd-сервиса создаёт его (юнит `/etc/systemd/system/<SERVICE_NAME>.service`, пользователь — текущий или `SERVICE_USER`), включает и перезапускает сервис.
+
+Переменные: `SERVICE_NAME` (по умолчанию `smartyard-bot`), `SERVICE_USER` (по умолчанию текущий пользователь), `NODE_BIN` (по умолчанию `node` из `PATH`).
 
 ## Структура проекта
 
