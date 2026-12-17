@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 BOT_DIR="$(pwd -P)"
 
 SERVICE_NAME="${SERVICE_NAME:-smartyard-bot}"
-SERVICE_USER="${SERVICE_USER:-$(id -un)}"
+SERVICE_USER="${SERVICE_USER:-${SUDO_USER:-$(id -un)}}"
 NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
 UNIT_PATH="/etc/systemd/system/${SERVICE_NAME}.service"
 
@@ -34,7 +34,7 @@ if [ -z "${NODE_BIN}" ]; then
   exit 1
 fi
 
-if [ ! -f "${UNIT_PATH}" ] && ! $SUDO systemctl cat "${SERVICE_NAME}.service" >/dev/null 2>&1; then
+if { [ ! -f "${UNIT_PATH}" ] && ! $SUDO systemctl cat "${SERVICE_NAME}.service" >/dev/null 2>&1; } || grep -qE '^(WorkingDirectory|ExecStart)="' "${UNIT_PATH}" 2>/dev/null; then
   echo "==> создание systemd-сервиса ${SERVICE_NAME}"
   $SUDO tee "${UNIT_PATH}" >/dev/null <<EOF
 [Unit]
@@ -44,8 +44,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory="${BOT_DIR}"
-ExecStart="${NODE_BIN}" dist/index.js
+WorkingDirectory=${BOT_DIR}
+ExecStart=${NODE_BIN} dist/index.js
 Restart=always
 RestartSec=5
 User=${SERVICE_USER}
