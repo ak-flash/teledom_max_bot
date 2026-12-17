@@ -34,7 +34,7 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
   echo "==> ffmpeg не найден — установка"
   if command -v apt-get >/dev/null 2>&1; then
     $SUDO apt-get update
-    $SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y ffmpeg
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y ffmpeg
   else
     echo "ffmpeg не найден — установите его вручную или задайте FFMPEG_PATH." >&2
     exit 1
