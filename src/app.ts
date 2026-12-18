@@ -33,6 +33,7 @@ const MENU_TEXT = "Главное меню. Выберите действие:";
 const PHOTOS_PER_MESSAGE = 10;
 
 const backRow: Rows = [[Keyboard.button.callback("⬅️ Назад", "fav:back")]];
+const menuBackRow: Rows = [[Keyboard.button.callback("⬅️ Назад", "fav:menu")]];
 const backToFavoritesRows: Rows = [
   [Keyboard.button.callback("⭐ К избранному", "menu:favorites")],
   [Keyboard.button.callback("🏠 В меню", "fav:menu")],
@@ -285,7 +286,7 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
     const shown = cameras.slice(0, (MAX_KEYBOARD_ROWS - 1) * BUTTONS_PER_ROW);
     const rows = keyboardRows(shown, (camera, index) => Keyboard.button.callback(`📷 ${index + 1}`, `camera:${camera.id}`), BUTTONS_PER_ROW, 1);
     const note = cameras.length > shown.length ? ` (показаны первые ${shown.length} из ${cameras.length})` : "";
-    await render(ctx, { text: `Выберите камеру${note}:`, rows: [...rows, ...backRow] });
+    await render(ctx, { text: `Выберите камеру${note}:`, rows: [...rows, ...menuBackRow] });
   };
 
   const showAllDoors = async (ctx: Context): Promise<void> => {
@@ -298,15 +299,16 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
       return;
     }
     actions.deleteForUser(userId);
-    const shown = doors.slice(0, MAX_KEYBOARD_BUTTONS);
+    const limit = Math.min(doors.length, (MAX_KEYBOARD_ROWS - 1) * 2);
+    const shown = doors.slice(0, limit);
     const rows = keyboardRows(shown, (door) => {
       const id = actions.createSelection(userId, door);
       return Keyboard.button.callback(`🚪 ${describeDoor(door)}`.slice(0, 60), `open:${id}`);
-    });
+    }, 2);
     const note = doors.length > shown.length ? ` Показаны первые ${shown.length} из ${doors.length} дверей.` : "";
     await render(ctx, {
       text: `Выберите дверь. Открытие потребует подтверждения.${note}`,
-      rows: [...rows, ...backRow],
+      rows: [...rows, ...menuBackRow],
     });
   };
 
