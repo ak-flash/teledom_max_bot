@@ -21,7 +21,7 @@ import { getSnapshot } from "./snapshots.js";
 import { SmartYardClient, SmartYardError, type Camera, type Door, type Session } from "./smartyard.js";
 import type { SessionStore } from "./store.js";
 
-const HELP = "Команды:\n⭐ /favorites — избранное меню\n🚪 /doors — двери из избранного\n📷 /photos — снимки избранных камер\n/cameras — все камеры\n/all — все двери\n/login — вход по исходящему звонку\n/logout — удалить привязку\n/menu — главное меню\n/help — справка";
+const HELP = "Команды:\n⭐ /favorites — избранное меню\n🚪 /doors — двери из избранного\n📷 /photos — снимки избранных камер\n/cameras — все камеры\n/all — все двери\n/login — вход по исходящему звонку\n/logout — удалить привязку\n/menu — главное меню\n/help — справка\n\nЭто неофициальный бот. Официальное приложение «Теледом» в RuStore: https://www.rustore.ru/catalog/app/com.sesameware.smartyard_oem";
 type Button = Parameters<typeof Keyboard.inlineKeyboard>[0][number][number];
 type Rows = Button[][];
 
@@ -238,6 +238,8 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
         return { item, error: reason };
       }
     }));
+    /** Первая пачка заменяет сообщение с кнопкой, остальные (если снимков много) идут новыми сообщениями. */
+    let replaceMid = ctx.callback ? ctx.message?.body.mid : undefined;
     for (const group of chunk(results, PHOTOS_PER_MESSAGE)) {
       const images = group.filter((result) => "attachment" in result).map((result) => result.attachment!.toJson());
       const lines = group
@@ -245,7 +247,18 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
         .map((result) => `⚠️ ${cameraLabel(result.item.favorite.number, result.item.camera)} — снимок не получен (${result.error})`);
       const text = lines.length > 0 ? lines.join("\n") : "Фото";
       const menuButton = Keyboard.inlineKeyboard([[Keyboard.button.callback("🏠 В меню", "fav:menu")]]);
-      await ctx.api.sendMessageToUser(userId, text, { attachments: [...images, menuButton] });
+      const body = { text, attachments: [...images, menuButton] };
+      if (replaceMid) {
+        const mid = replaceMid;
+        replaceMid = undefined;
+        try {
+          await ctx.api.editMessage(mid, body);
+        } catch {
+          await ctx.api.sendMessageToUser(userId, body.text, { attachments: body.attachments });
+        }
+      } else {
+        await ctx.api.sendMessageToUser(userId, body.text, { attachments: body.attachments });
+      }
     }
   };
 
@@ -257,7 +270,7 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
       await reply(ctx, "В избранном нет камер. Добавьте их через /favorites.");
       return;
     }
-    if (notification) await answer(ctx, { notification });
+    if (ctx.callback) await answer(ctx, { notification: notification ?? "Получаю снимки…" });
     await sendSnapshots(ctx, items);
   };
 
@@ -348,12 +361,12 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
     }
     const saved = favorites.get(userId).doors;
     const maxRows = MAX_KEYBOARD_ROWS - 2;
-    const limit = Math.min(doors.length, maxRows * BUTTONS_PER_ROW);
+    const limit = Math.min(doors.length, maxRows * 2);
     const rows = keyboardRows(doors.slice(0, limit), (door) => {
       const index = saved.findIndex((item) => sameFavoriteDoor(item, door));
       const mark = index === -1 ? "➕" : `${index + 1}. ✅`;
       return Keyboard.button.callback(`${mark} ${describeDoor(door)}`.slice(0, 60), `favdoor:${doorKey(door)}`);
-    });
+    }, 2);
     rows.push([Keyboard.button.callback("⬅️ Назад", "fav:back"), Keyboard.button.callback("💾 Готово", "fav:done")]);
     const savedLine = saved.length > 0 ? saved.map((door) => `${door.number}. ${describeDoor(door)}`).join(", ") : "пока пусто";
     const note = doors.length > limit ? ` Показаны первые ${limit} из ${doors.length}.` : "";
