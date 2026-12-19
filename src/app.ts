@@ -176,15 +176,27 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
     return found;
   };
 
-  /** Кнопки дверей из избранного по одной в строке; токены выбора привязаны к пользователю. */
+  /** Показывает подтверждение открытия двери. */
+  const askDoorConfirmation = async (ctx: Context, userId: number, door: Door): Promise<void> => {
+    const confirmationId = actions.createConfirmation(userId, door);
+    await answer(ctx, {
+      message: {
+        text: `Открыть «${describeDoor(door)}»? Подтверждение действует 60 секунд.`,
+        attachments: [Keyboard.inlineKeyboard([
+          [Keyboard.button.callback("✅ Открыть", `confirm:${confirmationId}`)],
+          [Keyboard.button.callback("❌ Отмена", `cancel:${confirmationId}`)],
+        ])],
+      },
+    });
+  };
+
+  /** Кнопки дверей из избранного в меню: payload — ключ двери, поэтому меню не устаревает. */
   const favoriteDoorRows = (
-    userId: number,
     doors: Array<{ favorite: FavoriteDoor; door: Door }>,
     reservedRows = 0,
   ): Rows => keyboardRows(doors, ({ favorite, door }) => {
-    const id = actions.createSelection(userId, door);
     const prefix = favorite.number ? `${favorite.number}. ` : "";
-    return Keyboard.button.callback(`🚪 ${prefix}${describeDoor(door)}`.slice(0, 60), `open:${id}`);
+    return Keyboard.button.callback(`🚪 ${prefix}${describeDoor(door)}`.slice(0, 60), `door:${doorKey(door)}`);
   }, 1, reservedRows);
 
   const menuFooterRows: Rows = [
@@ -194,7 +206,6 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
 
   const menuKeyboardRows = (
     authorized: boolean,
-    userId?: number,
     doors: Array<{ favorite: FavoriteDoor; door: Door }> = [],
   ): Rows => {
     if (!authorized) {
@@ -203,7 +214,7 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
         [Keyboard.button.callback("❓ Помощь", "menu:help")],
       ];
     }
-    const doorRows = userId === undefined ? [] : favoriteDoorRows(userId, doors, menuFooterRows.length + 1);
+    const doorRows = favoriteDoorRows(doors, menuFooterRows.length + 1);
     return [
       [Keyboard.button.callback("🖼️ Фото из избранного", "menu:favorite-photos")],
       ...doorRows,
@@ -213,9 +224,8 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
 
   const menuKeyboard = (
     authorized: boolean,
-    userId?: number,
     doors: Array<{ favorite: FavoriteDoor; door: Door }> = [],
-  ): ReturnType<typeof Keyboard.inlineKeyboard> => Keyboard.inlineKeyboard(menuKeyboardRows(authorized, userId, doors));
+  ): ReturnType<typeof Keyboard.inlineKeyboard> => Keyboard.inlineKeyboard(menuKeyboardRows(authorized, doors));
 
   const showMenu = async (ctx: Context): Promise<void> => {
     const userId = getUserId(ctx);
@@ -224,7 +234,7 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
     if (doors.length > 0) actions.deleteForUser(userId);
     await render(ctx, {
       text: session ? MENU_TEXT : "Сначала войдите в аккаунт SmartYard.",
-      rows: menuKeyboardRows(session !== undefined, userId, doors),
+      rows: menuKeyboardRows(session !== undefined, doors),
     });
   };
 
@@ -628,16 +638,21 @@ export function createApp(config: Config, sessions: SessionStore, favorites: Fav
       await answer(ctx, { notification: "Дверь больше недоступна" });
       return;
     }
-    const confirmationId = actions.createConfirmation(userId, door);
-    await answer(ctx, {
-      message: {
-        text: `Открыть «${describeDoor(door)}»? Подтверждение действует 60 секунд.`,
-        attachments: [Keyboard.inlineKeyboard([
-          [Keyboard.button.callback("✅ Открыть", `confirm:${confirmationId}`)],
-          [Keyboard.button.callback("❌ Отмена", `cancel:${confirmationId}`)],
-        ])],
-      },
-    });
+    await askDoorConfirmation(ctx, userId, door);
+  });
+
+  /** Дверь из меню: ищется по ключу в актуальном списке, подтверждение — как у списка дверей. */
+  bot.action(/^door:([a-z0-9]+)$/, async (ctx) => {
+    const userId = getUserId(ctx);
+    const session = await requireSession(ctx);
+    if (!session) return;
+    const key = ctx.match![1]!;
+    const door = availableDoors(await client(session).addresses()).find((item) => doorKey(item) === key);
+    if (!door) {
+      await answer(ctx, { notification: "Дверь больше недоступна" });
+      return;
+    }
+    await askDoorConfirmation(ctx, userId, door);
   });
 
   bot.action(/^confirm:(.+)$/, async (ctx) => {
